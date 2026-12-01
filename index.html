@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EdgeVision — Deteksi Tepi Gradien</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet">
+  <style>
+    :root {
+      /* Ombre warna kulit cantik: warm porcelain -> soft peach skin -> warm bisque */
+      --bg-top: #faf0ea;
+      --bg-mid: #f4ded2;
+      --bg-bottom: #ecd0c2;
+      --bg-card: #fffaf7;
+      --bg-soft: #fdf2ee;
+      --bg-blush: #fadce6;
+      --ink: #2b1a21;
+      --ink-muted: #785b66;
+      --berry: #c24d78;
+      --berry-dark: #9e355c;
+      --plum: #6d3552;
+      /* Warna aktif tombol sesuai gambar (#f2b8cf) */
+      --btn-active-light: #f8cde0;
+      --btn-active-main: #f2b8cf;
+      --btn-active-deep: #e29ab7;
+      --btn-active-border: #cf7da0;
+      /* Garis-garis bernuansa pink cantik */
+      --pink-line: rgba(214, 108, 148, 0.36);
+      --pink-line-strong: rgba(194, 77, 120, 0.54);
+      --pink-dashed: rgba(212, 96, 140, 0.6);
+      --shadow-soft: 0 12px 32px -12px rgba(138, 68, 96, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: linear-gradient(155deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bottom) 100%);
+      background-attachment: fixed;
+      color: var(--ink);
+      min-height: 100vh;
+      padding: 26px clamp(16px, 3vw, 44px) 52px;
+      position: relative;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 14% 12%, rgba(255, 224, 235, 0.65) 0%, transparent 38%),
+        radial-gradient(circle at 86% 20%, rgba(255, 244, 236, 0.75) 0%, transparent 40%),
+        radial-gradient(circle at 55% 92%, rgba(242, 188, 208, 0.35) 0%, transparent 45%);
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1380px;
+      margin: 0 auto;
+    }
+
+    .hero-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      margin-bottom: 22px;
+      padding-bottom: 18px;
+      border-bottom: 1.5px solid var(--pink-line-strong);
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--berry);
+      background: var(--bg-card);
+      border: 1px solid var(--pink-line-strong);
+      padding: 4px 11px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .hero-header h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: clamp(1.9rem, 3.4vw, 2.75rem);
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+
+    .hero-header h1 em {
+      font-style: italic;
+      color: var(--berry);
+    }
+
+    .formula-pill {
+      background: linear-gradient(145deg, #fffdfb 0%, #fdeef3 100%);
+      border: 1px solid var(--pink-line-strong);
+      border-radius: 14px;
+      padding: 10px 16px;
+      box-shadow: var(--shadow-soft);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      line-height: 1.6;
+    }
+
+    .formula-pill strong {
+      color: var(--ink);
+    }
+
+    .top-control-band {
+      background: linear-gradient(180deg, #fffdfb 0%, #fff4f7 100%);
+      border: 1px solid var(--pink-line);
+      border-radius: 22px;
+      padding: 18px 20px;
+      box-shadow: var(--shadow-soft);
+      margin-bottom: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      padding-bottom: 8px;
+      border-bottom: 1px dashed var(--pink-dashed);
+    }
+
+    .card-label span:last-child {
+      color: var(--berry);
+    }
+
+    .operators-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    @media (max-width: 820px) {
+      .operators-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 480px) {
+      .operators-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .op-card-btn {
+      background: linear-gradient(180deg, #fff9fa 0%, #fae8ee 100%);
+      border: 1px solid var(--pink-line);
+      border-radius: 15px;
+      padding: 14px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      transition: all 0.18s ease;
+      color: var(--ink);
+    }
+
+    .op-card-btn:hover:not(:disabled) {
+      background: linear-gradient(180deg, #fff2f7 0%, #f6d5e3 100%);
+      border-color: var(--btn-active-border);
+      transform: translateY(-2px);
+    }
+
+    .op-card-btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .op-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10.5px;
+      color: var(--ink-muted);
+    }
+
+    .op-badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #ffffff;
+      border: 1px solid var(--pink-line);
+      font-weight: 600;
+    }
+
+    .op-title {
+      font-size: 15.5px;
+      font-weight: 700;
+    }
+
+    .op-desc {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      line-height: 1.4;
+    }
+
+    /* Status aktif: #f2b8cf */
+    .op-card-btn.active {
+      background: linear-gradient(135deg, var(--btn-active-light) 0%, var(--btn-active-main) 58%, var(--btn-active-deep) 100%);
+      color: #2b1a21;
+      border-color: var(--btn-active-border);
+      box-shadow: 0 10px 22px -10px rgba(207, 125, 160, 0.65);
+    }
+
+    .op-card-btn.active .op-head,
+    .op-card-btn.active .op-desc {
+      color: rgba(43, 26, 33, 0.88);
+    }
+
+    .op-card-btn.active .op-badge {
+      background: rgba(255, 250, 252, 0.72);
+      color: #2b1a21;
+      border-color: rgba(194, 77, 120, 0.35);
+    }
+
+    .op-card-btn.task1-style .op-badge {
+      background: #fff0f6;
+      color: #9e2a5b;
+      border-color: rgba(194, 77, 120, 0.38);
+    }
+
+    .op-card-btn.task1-style.active {
+      background: linear-gradient(135deg, #f9d2e3 0%, var(--btn-active-main) 55%, #dc8fae 100%);
+      border-color: var(--berry-dark);
+    }
+
+    .kernel-showcase {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 16px;
+      align-items: center;
+      background: linear-gradient(135deg, #fdf3ef 0%, #fae5ed 100%);
+      border: 1px solid var(--pink-line);
+      border-radius: 15px;
+      padding: 14px 16px;
+    }
+
+    @media (max-width: 780px) {
+      .kernel-showcase {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .kernel-summary h3 {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .kernel-summary p {
+      font-size: 12px;
+      color: var(--ink-muted);
+      line-height: 1.5;
+    }
+
+    .matrix-box {
+      background: #fffdfd;
+      border: 1px solid var(--pink-line-strong);
+      border-radius: 12px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    .matrix-title {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--berry);
+      margin-bottom: 6px;
+    }
+
+    .matrix-grid {
+      display: grid;
+      gap: 4px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .matrix-cell {
+      min-width: 30px;
+      padding: 3px 5px;
+      border-radius: 6px;
+      background: #fae8ef;
+      color: var(--ink);
+    }
+
+    .stage-split {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .stage-split {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .bento-card {
+      background: linear-gradient(180deg, #fffdfb 0%, #fff4f7 100%);
+      border: 1px solid var(--pink-line);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .preview-stage {
+      background: linear-gradient(160deg, #fdf3ef 0%, #fae4ec 100%);
+      border: 1.5px dashed var(--pink-dashed);
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 210px;
+      margin-top: 10px;
+    }
+
+    canvas#gambar {
+      max-width: 100%;
+      max-height: 220px;
+      height: auto;
+      display: block;
+      border-radius: 10px;
+    }
+
+    .upload-row {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-upload {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #d15b86 0%, var(--berry) 100%);
+      color: #ffffff;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 10px 16px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: filter 0.18s ease, transform 0.12s ease;
+    }
+
+    .btn-upload:hover {
+      filter: brightness(1.05);
+      transform: translateY(-1px);
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    #resolution {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+
+    .empty-gallery {
+      background: linear-gradient(160deg, #fffdfb 0%, #fae7ee 100%);
+      border: 1.5px dashed var(--pink-dashed);
+      border-radius: 20px;
+      padding: 64px 24px;
+      text-align: center;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .empty-gallery h2 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 1.65rem;
+      margin-bottom: 6px;
+    }
+
+    .empty-gallery p {
+      font-size: 13px;
+      color: var(--ink-muted);
+      max-width: 480px;
+      margin: 0 auto;
+      line-height: 1.65;
+    }
+
+    .gallery-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(220px, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1180px) {
+      .gallery-grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .output-card {
+      background: linear-gradient(180deg, #fffdfb 0%, #fff2f6 100%);
+      border: 1px solid var(--pink-line);
+      border-radius: 20px;
+      padding: 14px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .output-card.featured {
+      border: 1.5px solid var(--berry);
+    }
+
+    .output-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding: 0 4px;
+    }
+
+    .output-meta strong {
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .output-pill {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #fae4ec;
+      color: var(--berry);
+      white-space: nowrap;
+    }
+
+    .output-card.featured .output-pill {
+      background: var(--berry);
+      color: #ffffff;
+    }
+
+    .canvas-well {
+      background: #1b1216;
+      border: 1px solid var(--pink-line);
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .canvas-well canvas {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <header class="hero-header">
+      <div>
+        <div class="eyebrow">Pengolahan Citra Digital - Febby Wulansari Damanik</div>
+        <h1>Eksplorasi <em>Deteksi Tepi</em> Berbasis Gradien</h1>
+      </div>
+      <div class="formula-pill">
+        <div><strong>Magnitudo:</strong> M = &radic;(Gx&sup2; + Gy&sup2;)</div>
+        <div><strong>Operator:</strong> Sobel · Prewitt · Roberts · Scharr</div>
+      </div>
+    </header>
+
+    <section class="top-control-band">
+      <div class="card-label">
+        <span>01 · Pilih Operator Gradien &amp; Matriks Kernel</span>
+        <span>4 METODE</span>
+      </div>
+
+      <div class="operators-grid">
+        <button id="sobelBtn" class="op-card-btn" onclick="applySobel()" disabled>
+          <div class="op-head"><span>01</span><span class="op-badge">3&times;3</span></div>
+          <div class="op-title">Sobel</div>
+          <div class="op-desc">Bobot tengah 2, seimbang &amp; halus</div>
+        </button>
+
+        <button id="prewittBtn" class="op-card-btn" onclick="applyPrewitt()" disabled>
+          <div class="op-head"><span>02</span><span class="op-badge">3&times;3</span></div>
+          <div class="op-title">Prewitt</div>
+          <div class="op-desc">Bobot seragam 1, kontras lebih lembut</div>
+        </button>
+
+        <button id="robertsBtn" class="op-card-btn" onclick="applyRoberts()" disabled>
+          <div class="op-head"><span>03</span><span class="op-badge">2&times;2</span></div>
+          <div class="op-title">Roberts</div>
+          <div class="op-desc">Selisih diagonal lokal, garis tipis</div>
+        </button>
+
+        <button id="scharrBtn" class="op-card-btn task1-style" onclick="applyScharr()" disabled>
+          <div class="op-head"><span>04</span><span class="op-badge">TASK 1</span></div>
+          <div class="op-title">Scharr</div>
+          <div class="op-desc">Bobot 3 &amp; 10, respons tepi paling tegas</div>
+        </button>
+      </div>
+
+      <div class="kernel-showcase">
+        <div class="kernel-summary">
+          <h3 id="kernelHeading">Matriks Konvolusi Aktif</h3>
+          <p id="kernelNote">Unggah gambar lalu klik salah satu operator di atas untuk melihat bobot kernel Gx dan Gy
+            secara langsung.</p>
+        </div>
+        <div class="matrix-box">
+          <div class="matrix-title">Kernel Gx</div>
+          <div id="gxVisual" class="matrix-grid" style="grid-template-columns: repeat(3, 1fr);">
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+          </div>
+        </div>
+        <div class="matrix-box">
+          <div class="matrix-title">Kernel Gy</div>
+          <div id="gyVisual" class="matrix-grid" style="grid-template-columns: repeat(3, 1fr);">
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+            <div class="matrix-cell">-</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stage-split">
+      <div class="bento-card">
+        <div class="card-label">
+          <span>02 · Citra Sumber</span>
+          <span>INPUT</span>
+        </div>
+        <div class="preview-stage">
+          <canvas id="gambar" width="300" height="200"></canvas>
+        </div>
+        <div class="upload-row">
+          <label for="file1" class="btn-upload">Pilih Gambar</label>
+          <input type="file" id="file1" accept=".jpg, .jpeg, .png, .bmp" />
+          <div id="resolution">Belum ada gambar</div>
+        </div>
+      </div>
+
+      <main id="channels">
+        <div class="empty-gallery">
+          <h2>Galeri Hasil Deteksi Tepi</h2>
+          <p>Muat citra terlebih dahulu, lalu pilih salah satu operator gradien untuk menampilkan visualisasi
+            <strong>Gradient Magnitude</strong>, <strong>X Direction</strong>, dan <strong>Y Direction</strong>.
+          </p>
+        </div>
+      </main>
+    </section>
+  </div>
+
+  <script>
+    let originalImage = null;
+    let width = 0;
+    let height = 0;
+
+    document.getElementById("file1").addEventListener("change", function () {
+      loadImage(this, "gambar");
+    });
+
+    function setActiveOperator(btnId) {
+      document.querySelectorAll(".op-card-btn").forEach((btn) => btn.classList.remove("active"));
+      if (btnId) document.getElementById(btnId).classList.add("active");
+    }
+
+    function renderMatrixPreview(containerId, kernel, cols) {
+      const box = document.getElementById(containerId);
+      box.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+      box.innerHTML = kernel
+        .flat()
+        .map((val) => `<div class="matrix-cell">${val}</div>`)
+        .join("");
+    }
+
+    function loadImage(fileInput, canvasId) {
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      const canvas = document.getElementById(canvasId);
+      const ctx = canvas.getContext("2d");
+      const img = new Image();
+
+      img.onload = function () {
+        canvas.width = img.width;
+        canvas.height = img.height;
+        width = img.width;
+        height = img.height;
+
+        ctx.drawImage(img, 0, 0);
+        originalImage = img;
+
+        document.getElementById("sobelBtn").disabled = false;
+        document.getElementById("prewittBtn").disabled = false;
+        document.getElementById("robertsBtn").disabled = false;
+        document.getElementById("scharrBtn").disabled = false;
+
+        document.getElementById("resolution").textContent = `${img.width} × ${img.height} px`;
+        document.getElementById("kernelNote").textContent = "Gambar siap diuji. Pilih Sobel, Prewitt, Roberts, atau Scharr.";
+        URL.revokeObjectURL(img.src);
+      };
+
+      setActiveOperator(null);
+      clearChannels();
+      img.src = URL.createObjectURL(file);
+    }
+
+    function clearChannels() {
+      document.getElementById("channels").innerHTML = `
+        <div class="empty-gallery">
+          <h2>Citra Siap Dianalisis</h2>
+          <p>Klik salah satu operator di atas untuk memproses konvolusi gradien arah X, arah Y, dan magnitudo gradien.</p>
+        </div>
+      `;
+    }
+
+    function createOutputCard(badgeText, titleText, imgData, featured = false) {
+      const card = document.createElement("div");
+      card.className = featured ? "output-card featured" : "output-card";
+
+      const meta = document.createElement("div");
+      meta.className = "output-meta";
+      meta.innerHTML = `<strong>${titleText}</strong><span class="output-pill">${badgeText}</span>`;
+
+      const well = document.createElement("div");
+      well.className = "canvas-well";
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx.putImageData(imgData, 0, 0);
+
+      well.appendChild(canvas);
+      card.appendChild(meta);
+      card.appendChild(well);
+      return card;
+    }
+
+    function getGrayscaleArray(imgData) {
+      const gray = new Float32Array(width * height);
+      for (let i = 0, j = 0; i < imgData.data.length; i += 4, j++) {
+        const r = imgData.data[i];
+        const g = imgData.data[i + 1];
+        const b = imgData.data[i + 2];
+        gray[j] = 0.299 * r + 0.587 * g + 0.114 * b;
+      }
+      return gray;
+    }
+
+    function applyEdgeFilter(name, gxKernel, gyKernel, kW, kH, description) {
+      if (!originalImage) return;
+
+      renderMatrixPreview("gxVisual", gxKernel, kW);
+      renderMatrixPreview("gyVisual", gyKernel, kW);
+      document.getElementById("kernelHeading").textContent = `Kernel Operator ${name} (${kW}×${kH})`;
+      document.getElementById("kernelNote").textContent = description;
+
+      const canvas = document.getElementById("gambar");
+      const ctx = canvas.getContext("2d");
+      const src = ctx.getImageData(0, 0, width, height);
+      const gray = getGrayscaleArray(src);
+
+      const gxData = new Float32Array(width * height);
+      const gyData = new Float32Array(width * height);
+      const magData = new Float32Array(width * height);
+
+      const kxOffset = Math.floor(kW / 2);
+      const kyOffset = Math.floor(kH / 2);
+      let maxVal = 0;
+
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          let gx = 0.0;
+          let gy = 0.0;
+
+          for (let ky = 0; ky < kH; ky++) {
+            for (let kx = 0; kx < kW; kx++) {
+              const px = x + (kx - kxOffset);
+              const py = y + (ky - kyOffset);
+
+              if (px >= 0 && px < width && py >= 0 && py < height) {
+                const kval = gray[py * width + px];
+                gx += gxKernel[ky][kx] * kval;
+                gy += gyKernel[ky][kx] * kval;
+              }
+            }
+          }
+
+          const idx = y * width + x;
+          gxData[idx] = gx;
+          gyData[idx] = gy;
+
+          const mag = Math.hypot(gx, gy);
+          magData[idx] = mag;
+
+          if (Math.abs(gx) > maxVal) maxVal = Math.abs(gx);
+          if (Math.abs(gy) > maxVal) maxVal = Math.abs(gy);
+          if (mag > maxVal) maxVal = mag;
+        }
+      }
+
+      const scale = maxVal > 0 ? 255 / maxVal : 1;
+      const gxImage = ctx.createImageData(width, height);
+      const gyImage = ctx.createImageData(width, height);
+      const magImage = ctx.createImageData(width, height);
+
+      for (let i = 0, j = 0; j < width * height; i += 4, j++) {
+        const vx = Math.abs(gxData[j]) * scale;
+        const vy = Math.abs(gyData[j]) * scale;
+        const vm = magData[j] * scale;
+
+        const cx = Math.round(Math.max(0, Math.min(255, vx)));
+        const cy = Math.round(Math.max(0, Math.min(255, vy)));
+        const cm = Math.round(Math.max(0, Math.min(255, vm)));
+
+        gxImage.data[i] = cx;
+        gxImage.data[i + 1] = cx;
+        gxImage.data[i + 2] = cx;
+        gxImage.data[i + 3] = 255;
+
+        gyImage.data[i] = cy;
+        gyImage.data[i + 1] = cy;
+        gyImage.data[i + 2] = cy;
+        gyImage.data[i + 3] = 255;
+
+        magImage.data[i] = cm;
+        magImage.data[i + 1] = cm;
+        magImage.data[i + 2] = cm;
+        magImage.data[i + 3] = 255;
+      }
+
+      const container = document.getElementById("channels");
+      container.innerHTML = "";
+
+      const gallery = document.createElement("div");
+      gallery.className = "gallery-grid-3";
+
+      gallery.appendChild(createOutputCard("UTAMA · √(Gx²+Gy²)", `${name} - Gradient magnitude`, magImage, true));
+      gallery.appendChild(createOutputCard("ARAH HORIZONTAL · Gx", `${name} - X direction`, gxImage, false));
+      gallery.appendChild(createOutputCard("ARAH VERTIKAL · Gy", `${name} - Y direction`, gyImage, false));
+
+      container.appendChild(gallery);
+    }
+
+    function applySobel() {
+      setActiveOperator("sobelBtn");
+      const gx = [
+        [-1, 0, 1],
+        [-2, 0, 2],
+        [-1, 0, 1]
+      ];
+      const gy = [
+        [-1, -2, -1],
+        [0, 0, 0],
+        [1, 2, 1]
+      ];
+      applyEdgeFilter(
+        "Sobel",
+        gx,
+        gy,
+        3,
+        3,
+        "Memberi bobot lebih besar (2) pada piksel tengah untuk efek perataan ringan dan garis tepi yang seimbang."
+      );
+    }
+
+    function applyPrewitt() {
+      setActiveOperator("prewittBtn");
+      const gx = [
+        [-1, 0, 1],
+        [-1, 0, 1],
+        [-1, 0, 1]
+      ];
+      const gy = [
+        [-1, -1, -1],
+        [0, 0, 0],
+        [1, 1, 1]
+      ];
+      applyEdgeFilter(
+        "Prewitt",
+        gx,
+        gy,
+        3,
+        3,
+        "Menggunakan bobot seragam (1) pada seluruh kolom dan baris sehingga respons gradien tampak lebih lembut."
+      );
+    }
+
+    function applyRoberts() {
+      setActiveOperator("robertsBtn");
+      const gx = [
+        [1, 0],
+        [0, -1]
+      ];
+      const gy = [
+        [0, 1],
+        [-1, 0]
+      ];
+      applyEdgeFilter(
+        "Roberts",
+        gx,
+        gy,
+        2,
+        2,
+        "Menghitung selisih diagonal secara lokal dengan matriks 2×2 tanpa smoothing, menghasilkan tepi paling tipis."
+      );
+    }
+
+    // Task 1: Operator Scharr (3x3) berbasis gradien / turunan pertama
+    function applyScharr() {
+      setActiveOperator("scharrBtn");
+      const gx = [
+        [-3, 0, 3],
+        [-10, 0, 10],
+        [-3, 0, 3]
+      ];
+      const gy = [
+        [-3, -10, -3],
+        [0, 0, 0],
+        [3, 10, 3]
+      ];
+      applyEdgeFilter(
+        "Scharr",
+        gx,
+        gy,
+        3,
+        3,
+        "Task 1: Bobot kernel 3 dan 10 meningkatkan akurasi arah gradien sehingga transisi tepi halus tampil paling tegas."
+      );
+    }
+  </script>
+</body>
+
+</html>
